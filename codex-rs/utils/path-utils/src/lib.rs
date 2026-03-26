@@ -4,10 +4,21 @@ pub mod env;
 
 use codex_utils_absolute_path::AbsolutePathBuf;
 use std::collections::HashSet;
+use std::ffi::OsStr;
 use std::io;
 use std::path::Path;
 use std::path::PathBuf;
 use tempfile::NamedTempFile;
+
+/// Resolve an executable by preferring a known system path and otherwise
+/// searching the current process `PATH`.
+pub fn resolve_preferred_executable(
+    preferred_path: &Path,
+    executable_name: &str,
+) -> Option<PathBuf> {
+    let search_path = std::env::var_os("PATH");
+    resolve_preferred_executable_in_path(preferred_path, executable_name, search_path.as_deref())
+}
 
 pub fn normalize_for_path_comparison(path: impl AsRef<Path>) -> std::io::Result<PathBuf> {
     let canonical = path.as_ref().canonicalize()?;
@@ -116,6 +127,24 @@ pub fn write_atomically(write_path: &Path, contents: &str) -> io::Result<()> {
     std::fs::write(tmp.path(), contents)?;
     tmp.persist(write_path)?;
     Ok(())
+}
+
+fn resolve_preferred_executable_in_path(
+    preferred_path: &Path,
+    executable_name: &str,
+    search_path: Option<&OsStr>,
+) -> Option<PathBuf> {
+    if preferred_path.is_file() {
+        return Some(preferred_path.to_path_buf());
+    }
+
+    match search_path {
+        Some(search_path) => {
+            let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+            which::which_in(executable_name, Some(search_path), cwd).ok()
+        }
+        None => which::which(executable_name).ok(),
+    }
 }
 
 fn normalize_for_wsl(path: PathBuf) -> PathBuf {

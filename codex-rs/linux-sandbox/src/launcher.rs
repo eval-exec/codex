@@ -9,6 +9,7 @@ use std::sync::OnceLock;
 
 use crate::vendored_bwrap::exec_vendored_bwrap;
 use codex_utils_absolute_path::AbsolutePathBuf;
+use codex_utils_path::resolve_preferred_executable;
 
 const SYSTEM_BWRAP_PATH: &str = "/usr/bin/bwrap";
 
@@ -35,19 +36,23 @@ pub(crate) fn exec_bwrap(argv: Vec<String>, preserved_files: Vec<File>) -> ! {
 
 fn preferred_bwrap_launcher() -> BubblewrapLauncher {
     static LAUNCHER: OnceLock<BubblewrapLauncher> = OnceLock::new();
+    let system_bwrap_path = resolve_preferred_executable(Path::new(SYSTEM_BWRAP_PATH), "bwrap");
     LAUNCHER
-        .get_or_init(|| preferred_bwrap_launcher_for_path(Path::new(SYSTEM_BWRAP_PATH)))
+        .get_or_init(|| preferred_bwrap_launcher_for_path(system_bwrap_path.as_deref()))
         .clone()
 }
 
-fn preferred_bwrap_launcher_for_path(system_bwrap_path: &Path) -> BubblewrapLauncher {
+fn preferred_bwrap_launcher_for_path(system_bwrap_path: Option<&Path>) -> BubblewrapLauncher {
     preferred_bwrap_launcher_for_path_with_probe(system_bwrap_path, system_bwrap_supports_argv0)
 }
 
 fn preferred_bwrap_launcher_for_path_with_probe(
-    system_bwrap_path: &Path,
+    system_bwrap_path: Option<&Path>,
     system_bwrap_supports_argv0: impl FnOnce(&Path) -> bool,
 ) -> BubblewrapLauncher {
+    let Some(system_bwrap_path) = system_bwrap_path else {
+        return BubblewrapLauncher::Vendored;
+    };
     if !system_bwrap_path.is_file() {
         return BubblewrapLauncher::Vendored;
     }
@@ -162,7 +167,7 @@ mod tests {
         let expected = AbsolutePathBuf::from_absolute_path(fake_bwrap_path).expect("absolute");
 
         assert_eq!(
-            preferred_bwrap_launcher_for_path_with_probe(fake_bwrap_path, |_| true),
+            preferred_bwrap_launcher_for_path_with_probe(Some(fake_bwrap_path), |_| true),
             BubblewrapLauncher::System(SystemBwrapLauncher {
                 program: expected,
                 supports_argv0: true,
@@ -176,7 +181,7 @@ mod tests {
         let fake_bwrap_path = fake_bwrap.path();
 
         assert_eq!(
-            preferred_bwrap_launcher_for_path_with_probe(fake_bwrap_path, |_| false),
+            preferred_bwrap_launcher_for_path_with_probe(Some(fake_bwrap_path), |_| false),
             BubblewrapLauncher::System(SystemBwrapLauncher {
                 program: AbsolutePathBuf::from_absolute_path(fake_bwrap_path).expect("absolute"),
                 supports_argv0: false,
@@ -187,7 +192,7 @@ mod tests {
     #[test]
     fn falls_back_to_vendored_when_system_bwrap_is_missing() {
         assert_eq!(
-            preferred_bwrap_launcher_for_path(Path::new("/definitely/not/a/bwrap")),
+            preferred_bwrap_launcher_for_path(None),
             BubblewrapLauncher::Vendored
         );
     }

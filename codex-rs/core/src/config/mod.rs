@@ -102,6 +102,7 @@ use crate::config::permissions::get_readable_roots_required_for_codex_runtime;
 use crate::config::permissions::network_proxy_config_from_profile_network;
 use crate::config::profile::ConfigProfile;
 use codex_network_proxy::NetworkProxyConfig;
+use codex_utils_path::resolve_preferred_executable;
 use toml::Value as TomlValue;
 use toml_edit::DocumentMut;
 
@@ -154,7 +155,8 @@ const RESERVED_MODEL_PROVIDER_IDS: [&str; 3] = [
 
 #[cfg(target_os = "linux")]
 pub fn system_bwrap_warning() -> Option<String> {
-    system_bwrap_warning_for_path(Path::new(SYSTEM_BWRAP_PATH))
+    let system_bwrap_path = resolve_preferred_executable(Path::new(SYSTEM_BWRAP_PATH), "bwrap");
+    system_bwrap_warning_for_resolved_path(system_bwrap_path.as_deref())
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -163,12 +165,11 @@ pub fn system_bwrap_warning() -> Option<String> {
 }
 
 #[cfg(target_os = "linux")]
-fn system_bwrap_warning_for_path(system_bwrap_path: &Path) -> Option<String> {
-    if !system_bwrap_path.is_file() {
-        return Some(format!(
-            "Codex could not find system bubblewrap at {}. Please install bubblewrap with your package manager. Codex will use the vendored bubblewrap in the meantime.",
-            system_bwrap_path.display()
-        ));
+fn system_bwrap_warning_for_resolved_path(system_bwrap_path: Option<&Path>) -> Option<String> {
+    if system_bwrap_path.is_none() {
+        return Some(
+            "Codex could not find system bubblewrap on PATH. Please install bubblewrap with your package manager. Codex will use the vendored bubblewrap in the meantime.".to_string(),
+        );
     }
 
     None

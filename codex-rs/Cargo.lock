@@ -2255,6 +2255,7 @@ dependencies = [
  "codex-protocol",
  "codex-sandboxing",
  "codex-utils-absolute-path",
+ "codex-utils-path",
  "landlock",
  "libc",
  "pkg-config",
@@ -3010,6 +3011,7 @@ dependencies = [
  "dunce",
  "pretty_assertions",
  "tempfile",
+ "which 8.0.0",
 ]
 
 [[package]]
